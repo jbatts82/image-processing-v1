@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>People & Face Analysis Report</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 1rem 2rem; }
+    h1 { color: #38bdf8; margin-bottom: .2rem; }
+    h2 { color: #94a3b8; border-bottom: 1px solid #1e293b; padding-bottom: .4rem; margin-top: 2rem; }
+    .meta { color: #64748b; font-size: .85rem; margin-bottom: 1.5rem; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+    .stat-card { background: #1e293b; border-radius: 10px; padding: 1rem 1.5rem; text-align: center; }
+    .stat-card .value { font-size: 2rem; font-weight: 700; color: #38bdf8; }
+    .stat-card .label { font-size: .82rem; color: #94a3b8; margin-top: .2rem; }
+    .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 2rem; margin: 1.5rem 0; }
+    .chart-box { background: #1e293b; border-radius: 10px; padding: 1.5rem; }
+    .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; margin-top: 1rem; }
+    .image-card { background: #1e293b; border-radius: 10px; overflow: hidden; }
+    .image-card .thumb-wrap { position: relative; }
+    .image-card img { width: 100%; height: 220px; object-fit: cover; display: block; }
+    .image-card .card-body { padding: .75rem 1rem 1rem; }
+    .image-card .filename { font-weight: 600; color: #38bdf8; font-size: .88rem; word-break: break-all; }
+    .image-card .caption { font-style: italic; font-size: .82rem; color: #94a3b8; margin: .4rem 0 .5rem; }
+    .badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+    .badge { border-radius: 999px; padding: .2rem .75rem; font-size: .78rem; font-weight: 600; }
+    .badge.person { background: #1d4ed8; color: #bfdbfe; }
+    .badge.face   { background: #7e22ce; color: #e9d5ff; }
+    .badge.none   { background: #1e293b; color: #475569; border: 1px solid #334155; }
+    .badge.person-id { background: #0f4c8a; color: #93c5fd; }
+    .no-preview   { height: 220px; background: #0f172a; display: flex; align-items: center; justify-content: center; color: #475569; font-size: .85rem; }
+    footer { margin-top: 3rem; text-align: center; color: #475569; font-size: .8rem; }
+  </style>
+</head>
+<body>
+
+<h1>People &amp; Face Analysis Report</h1>
+<p class="meta">Generated {{ generated_at }} &nbsp;|&nbsp; {{ total_images }} image(s) processed</p>
+
+<div class="stats-grid">
+  <div class="stat-card"><div class="value">{{ total_images }}</div><div class="label">Images</div></div>
+  <div class="stat-card"><div class="value">{{ total_person_count }}</div><div class="label">People Detected<br><small style="font-weight:400;font-size:.75rem">(YOLO)</small></div></div>
+  <div class="stat-card"><div class="value">{{ total_face_count }}</div><div class="label">Faces Detected<br><small style="font-weight:400;font-size:.75rem">(Haar)</small></div></div>
+  <div class="stat-card"><div class="value">{{ images_with_people }}</div><div class="label">Images with People</div></div>
+  <div class="stat-card"><div class="value">{{ images_with_faces }}</div><div class="label">Images with Faces</div></div>
+  <div class="stat-card"><div class="value">{{ unique_person_count }}</div><div class="label">Unique Individuals<br><small style="font-weight:400;font-size:.75rem">(face clusters)</small></div></div>
+</div>
+
+{% if image_names %}
+<div class="charts">
+  <div class="chart-box">
+    <h2 style="margin-top:0">People per Image (YOLO)</h2>
+    <canvas id="personChart"></canvas>
+  </div>
+  <div class="chart-box">
+    <h2 style="margin-top:0">Faces per Image (Haar)</h2>
+    <canvas id="faceChart"></canvas>
+  </div>
+</div>
+{% endif %}
+
+<h2>Images</h2>
+<div class="image-grid">
+{% for img in images %}
+  <div class="image-card">
+    <div class="thumb-wrap">
+      {% if img.thumbnail %}
+      <img src="data:image/jpeg;base64,{{ img.thumbnail }}" alt="{{ img.filename }}" />
+      {% else %}
+      <div class="no-preview">No preview</div>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      <div class="filename">{{ img.filename }}</div>
+      {% if img.date %}<div style="font-size:.78rem;color:#4ade80;margin:.2rem 0">{{ img.date }}</div>{% else %}<div style="font-size:.78rem;color:#475569;margin:.2rem 0">no date</div>{% endif %}
+      {% if img.caption %}<div class="caption">"{{ img.caption }}"</div>{% endif %}
+      <div class="badges">
+        {% if img.person_count > 0 %}
+        <span class="badge person">{{ img.person_count }} person{% if img.person_count != 1 %}s{% endif %}</span>
+        {% endif %}
+        {% if img.face_cluster_ids %}
+        {% for cid in img.face_cluster_ids %}
+        <span class="badge person-id">Person #{{ cid + 1 }}</span>
+        {% endfor %}
+        {% elif img.face_count > 0 %}
+        <span class="badge face">{{ img.face_count }} face{% if img.face_count != 1 %}s{% endif %}</span>
+        {% endif %}
+        {% if img.person_count == 0 and img.face_count == 0 %}
+        <span class="badge none">no people detected</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endfor %}
+</div>
+
+<footer>image_processing_v1 &mdash; People &amp; Face Analysis</footer>
+
+<script>
+const chartDefaults = {
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { color: '#94a3b8', maxRotation: 45 } },
+    y: { ticks: { color: '#94a3b8', stepSize: 1 }, beginAtZero: true }
+  }
+};
+{% if image_names %}
+new Chart(document.getElementById('personChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ image_names | tojson }},
+    datasets: [{ label: 'People', data: {{ person_counts | tojson }},
+      backgroundColor: 'rgba(56,189,248,0.6)', borderColor: 'rgba(56,189,248,1)', borderWidth: 1 }]
+  },
+  options: chartDefaults
+});
+new Chart(document.getElementById('faceChart'), {
+  type: 'bar',
+  data: {
+    labels: {{ image_names | tojson }},
+    datasets: [{ label: 'Faces', data: {{ face_counts | tojson }},
+      backgroundColor: 'rgba(167,139,250,0.6)', borderColor: 'rgba(167,139,250,1)', borderWidth: 1 }]
+  },
+  options: chartDefaults
+});
+{% endif %}
+</script>
+</body>
+</html>
